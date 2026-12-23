@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { loadConfig } from "./config.js";
 import { createMcpServer } from "./mcp/server.js";
+import { handleOAuthRequest, isAuthorized, wwwAuthenticate } from "./oauthServer.js";
 import { persistZohoAccessToken } from "./secrets.js";
 import { SprintsClient } from "./zoho/sprintsClient.js";
 import { ZohoTokenManager } from "./zoho/oauth.js";
@@ -48,12 +49,6 @@ function getContext(): Promise<AppContext> {
     });
   }
   return contextPromise;
-}
-
-function isAuthorized(req: IncomingMessage, mcpApiKey: string | undefined): boolean {
-  if (!mcpApiKey) return true;
-  const header = req.headers.authorization;
-  return header === `Bearer ${mcpApiKey}`;
 }
 
 /**
@@ -107,8 +102,11 @@ export function createHttpServer() {
 
       getContext()
         .then(({ client, mcpApiKey }) => {
-          if (!isAuthorized(req, mcpApiKey)) {
-            res.writeHead(401, { "Content-Type": "application/json" });
+          if (!isAuthorized(req, mcpApiKey, MCP_PATH)) {
+            res.writeHead(401, {
+              "Content-Type": "application/json",
+              "WWW-Authenticate": wwwAuthenticate(req, MCP_PATH),
+            });
             res.end(JSON.stringify({ error: "Unauthorized" }));
             return;
           }
@@ -131,7 +129,18 @@ export function createHttpServer() {
       return;
     }
 
-    res.writeHead(404, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Not found" }));
+    handleOAuthRequest(req, res, url, MCP_PATH, async () => (await getContext()).mcpApiKey)
+      .then((handled) => {
+        if (handled) return;
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Not found" }));
+      })
+      .catch((error: unknown) => {
+        console.error("Error handling OAuth request:", error);
+        if (!res.headersSent) {
+          res.writeHead(503, { "Content-Type": "application/json" });
+        }
+        res.end(JSON.stringify({ error: "temporarily_unavailable" }));
+      });
   });
 }

@@ -146,8 +146,14 @@ short-lived credentials instead of long-lived access keys.)
 
 ## Point Claude at the deployed server
 
-Add it as a remote MCP connector using the `McpEndpoint` URL from the deploy output, with an `Authorization`
-header of `Bearer <the MCP_API_KEY printed by oauth-setup.ts>`.
+There are two ways in, and both work at the same time:
+
+- **Claude account connector (claude.ai, mobile, Claude Duet)**: add a custom connector with the `McpEndpoint` URL
+  from the deploy output, then press **Connect**. A sign-in page asks for the `MCP_API_KEY` printed by
+  `oauth-setup.ts`. After that Claude renews its own access (see [src/oauthServer.ts](src/oauthServer.ts)).
+- **Fixed header (Claude Desktop config, Claude Code)**: send `Authorization: Bearer <MCP_API_KEY>`.
+
+Changing `mcpApiKey` cuts off both, including every connector that has already signed in.
 
 Verify it's alive:
 
@@ -221,6 +227,7 @@ src/
   mcp/tools/     One file per MCP tool group
   mcp/server.ts  Registers all tools onto an McpServer
   server.ts      Plain node:http server hosting the MCP transport (used locally and in the Lambda image)
+  oauthServer.ts OAuth sign-in for Claude account connectors
   local.ts       Local dev entrypoint
   config.ts      Loads credentials from env (local) or Secrets Manager (Lambda)
 scripts/

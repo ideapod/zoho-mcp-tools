@@ -172,8 +172,14 @@ up - it contradicts several of the single-user decisions below.)
   and move on rather than debugging it as a regression.
 - **App-level bearer token auth on `/mcp`**, not AWS IAM auth on the Function URL. A remote MCP client can't do
   SigV4 request signing, so `authType: NONE` on the Function URL is intentional, compensated for by the
-  `Authorization: Bearer <mcpApiKey>` check in `src/server.ts`. Don't remove this check without adding an
-  equivalent.
+  `isAuthorized` check called from `src/server.ts`. Don't remove this check without adding an equivalent.
+- **`/mcp` accepts either the fixed `mcpApiKey` or an OAuth access token from `src/oauthServer.ts`.** OAuth exists
+  because Claude account connectors (claude.ai, mobile, Claude Duet) can't send a fixed header without a beta this
+  account doesn't have. It is stateless on purpose: codes and tokens are HMAC-signed with a key derived from
+  `mcpApiKey`, so there's no table to run, and rotating `mcpApiKey` signs every connector out. The only redirect URI
+  allowed is Claude's hosted callback; that allowlist is what makes storage-free client registration safe, so don't
+  accept caller-supplied redirect URIs. Function URLs may rename the 401's `WWW-Authenticate` header, so keep serving
+  the `/.well-known/` paths, which Claude probes as a fallback.
 - **Credentials only ever live in AWS Secrets Manager or a git-ignored `.env`.** Never hardcode them, never log
   them, never put them in CDK context/outputs.
 - **Region is pinned to `ap-southeast-2`** in `infra/bin/app.ts`, deliberately ignoring the deployer's default
